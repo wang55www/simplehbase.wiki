@@ -76,4 +76,41 @@ protected Pool<V> createPool() {
     return null;
   }
 ```
+接下来我们在分析一下两种连接池共同的部分
+`private PoolMap<String, HTableInterface> tables;`Key代表表名　而value是这个表对应的链接集合
+PoolMap相当于是一个key对应多个value的Map结构
 
+每次调用方调用getTable的时候，首先根据参数tableName来从链接的集合里获取一个链接如果tables里没有对应的key则会创建一个key和链接返回给调用方
+```java
+
+    @Override
+    public HTableInterface getTable(String tableName) {
+        if (closed) {
+            throw new SimpleHBaseException("pool is closed.");
+        }
+
+        // call the old getTable implementation renamed to findOrCreateTable
+        HTableInterface table = findOrCreateTable(tableName);
+        // return a proxy table so when user closes the proxy, the actual table
+        // will be returned to the pool
+        try {
+            return new PooledHTable(table);
+        } catch (IOException ioe) {
+            throw new RuntimeException(ioe);
+        }
+    }
+
+    private HTableInterface findOrCreateTable(String tableName) {
+        HTableInterface table = tables.get(tableName);
+        if (table == null) {
+            table = createHTable(tableName);
+        }
+        return table;
+    }
+
+    private HTableInterface createHTable(String tableName) {
+        return this.tableFactory.createHTableInterface(config,
+                Bytes.toBytes(tableName));
+    }
+
+```
