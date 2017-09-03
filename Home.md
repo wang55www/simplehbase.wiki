@@ -1,4 +1,4 @@
-information for run test
+information for run test   
 To Run the test or demo of simplehbase, make sure to connect to the hbase and create a test table.
 
 1 check Config.java to find out the config file and table name.
