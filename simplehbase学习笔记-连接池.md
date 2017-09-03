@@ -60,6 +60,20 @@ public interface HTablePoolService {
     public void close();
 }
 ```
-Hbase原生的连接池为了也实现此接口这里增加了一个HTablePoolAdaptor适配器类
-
+Hbase原生的连接池为了也实现此接口这里增加了一个HTablePoolAdaptor适配器类。
+那么两种连接池有什么区别呢？这里分析了一下SimpleHbaseHTablePool的源码，发现里面很多代码和hbase原生的连接池代码相同，都维护了一个PoolMap<String,HTableInterface>作为连接池的管理容器。其两者主要的区别是SimpleHbaseHTablePool有定时提交的功能，另外一个区别是SimpleHbaseHTablePool的poolType只支持PoolType.Reusable类型而Hbase原生支持所有的poolType
+```jav
+class：org.apache.hadoop.hbase.util.PoolMap.PoolType
+protected Pool<V> createPool() {
+    switch (poolType) {
+    case Reusable:   //SimpleHbase只支持这中类型的连接池的创建
+      return new ReusablePool<V>(poolMaxSize);   
+    case RoundRobin:
+      return new RoundRobinPool<V>(poolMaxSize);
+    case ThreadLocal:
+      return new ThreadLocalPool<V>();
+    }
+    return null;
+  }
+```
 
