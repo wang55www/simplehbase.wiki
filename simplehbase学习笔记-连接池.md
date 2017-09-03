@@ -62,7 +62,7 @@ public interface HTablePoolService {
 ```
 Hbase原生的连接池为了也实现此接口这里增加了一个HTablePoolAdaptor适配器类。
 那么两种连接池有什么区别呢？这里分析了一下SimpleHbaseHTablePool的源码，发现里面很多代码和hbase原生的连接池代码相同，都维护了一个PoolMap<String,HTableInterface>作为连接池的管理容器。其两者主要的区别是SimpleHbaseHTablePool有定时提交的功能，另外一个区别是SimpleHbaseHTablePool的poolType只支持PoolType.Reusable类型而Hbase原生支持所有的poolType
-```jav
+```java
 class：org.apache.hadoop.hbase.util.PoolMap.PoolType
 protected Pool<V> createPool() {
     switch (poolType) {
@@ -75,6 +75,7 @@ protected Pool<V> createPool() {
     }
     return null;
   }
+}
 ```
 接下来我们在分析一下两种连接池共同的部分
 `private PoolMap<String, HTableInterface> tables;`Key代表表名　而value是这个表对应的链接集合
@@ -94,7 +95,7 @@ PoolMap相当于是一个key对应多个value的Map结构
         // return a proxy table so when user closes the proxy, the actual table
         // will be returned to the pool
         try {
-            return new PooledHTable(table);
+            return new PooledHTable(table);　　//这里将返回的table进行了封装
         } catch (IOException ioe) {
             throw new RuntimeException(ioe);
         }
@@ -113,4 +114,45 @@ PoolMap相当于是一个key对应多个value的Map结构
                 Bytes.toBytes(tableName));
     }
 
+```
+返回给调用方对象类型是：new PooledHTable(table)　这个类是对HTable进行了封装，其中重写了close方法，调用后将了解返回给连接池而不是直接释放的
+```java
+class:com.alipay.simplehbase.hbase.SimpleHbaseHTablePool.PooledHTable
+        /**
+         * Returns the actual table back to the pool
+         * 
+         * @throws IOException
+         */
+        public void close() throws IOException {
+            returnTable(table);
+        }
+
+class:com.alipay.simplehbase.hbase.SimpleHbaseHTablePool
+    /**
+     * Puts the specified HTable back into the pool.
+     * <p>
+     * 
+     * If the pool already contains <i>maxSize</i> references to the table, then
+     * the table instance gets closed after flushing buffered edits.
+     * 
+     * @param table table
+     */
+    private void returnTable(HTableInterface table) throws IOException {
+        // this is the old putTable method renamed and made private
+        String tableName = Bytes.toString(table.getTableName());
+
+        if (closed) {
+            this.tables.remove(tableName, table);
+            this.tableFactory.releaseHTableInterface(table);
+            return;
+        }
+
+        if (tables.size(tableName) >= maxSize) {
+            // release table instance since we're not reusing it
+            this.tables.remove(tableName, table);
+            this.tableFactory.releaseHTableInterface(table);
+            return;
+        }
+        tables.put(tableName, table);
+    }
 ```
